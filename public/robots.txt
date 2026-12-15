@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /$
+Disallow: /login
+Disallow: /register
+Disallow: /reports
+Disallow: /profile
+Disallow: /track
+Sitemap: https://zaad-mobile.pages.dev/sitemap.xml

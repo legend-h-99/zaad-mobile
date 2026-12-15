@@ -7,7 +7,8 @@
  * 3. Wrap the app in QueryClient and safe-area providers
  * 4. Set I18nManager.forceRTL(true) for system-level RTL
  */
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import Head from 'expo-router/head'
 import { Stack, useRouter, useSegments } from 'expo-router'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
@@ -20,6 +21,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useSession } from '../src/hooks/useSession'
 import { Colors } from '../src/constants/theme'
 import { useThemeStore } from '../src/store/theme'
+import { isWebLandingRoute } from '../src/lib/navigation'
 
 // Force RTL at the OS level for Arabic layout
 if (!I18nManager.isRTL) {
@@ -40,27 +42,40 @@ const queryClient = new QueryClient({
   },
 })
 
+const subscribeToHydration = () => () => {}
+const browserSnapshot = () => true
+const serverSnapshot = () => false
+
 function RootLayoutNav() {
+  const hasMounted = useSyncExternalStore(subscribeToHydration, browserSnapshot, serverSnapshot)
   const { session, isAuthenticated, isDemoMode, isLoading } = useSession()
   const segments = useSegments()
   const router = useRouter()
 
   useEffect(() => {
-    if (isLoading) return
+    if (isLoading || (Platform.OS === 'web' && !hasMounted)) return
 
     const inAuthGroup    = segments[0] === '(auth)'
-    const inOnboarding   = segments[0] === 'onboarding'
+    const onPublicLanding = isWebLandingRoute(Platform.OS, segments)
 
-    if (!isAuthenticated && !inAuthGroup) {
+    if (!isAuthenticated && !inAuthGroup && !onPublicLanding) {
       // Not signed in — redirect to login
       router.replace('/(auth)/login')
     } else if (session && !isDemoMode && isAuthenticated && inAuthGroup) {
       // Signed in but on auth screen — redirect to app
       router.replace('/(tabs)')
     }
-  }, [session, isAuthenticated, isDemoMode, isLoading, segments])
+  }, [session, isAuthenticated, isDemoMode, isLoading, segments, hasMounted, router])
+
+  // Do not prerender account screens or default health data for anonymous visitors.
+  const onPublicLanding = isWebLandingRoute(Platform.OS, segments)
+  if (Platform.OS === 'web' && !hasMounted && !isAuthenticated && segments[0] !== '(auth)' && !onPublicLanding) {
+    return <Head><meta name="robots" content="noindex, nofollow" /></Head>
+  }
 
   return (
+    <>
+    {!onPublicLanding && <Head><meta name="robots" content="noindex, nofollow" /></Head>}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)"      options={{ animation: 'fade' }} />
       <Stack.Screen name="onboarding"  options={{ animation: 'slide_from_right' }} />
@@ -73,10 +88,12 @@ function RootLayoutNav() {
       <Stack.Screen name="privacy"     options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="schedule"    options={{ animation: 'slide_from_right' }} />
     </Stack>
+    </>
   )
 }
 
 export default function RootLayout() {
+  const segments = useSegments()
   const themeMode = useThemeStore(s => s.mode)
   const initializeTheme = useThemeStore(s => s.initialize)
   const [fontsLoaded] = useFonts({
@@ -100,7 +117,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <View style={styles.appShell}>
+        <View style={[styles.appShell, isWebLandingRoute(Platform.OS, segments) && styles.landingShell]}>
           <QueryClientProvider client={queryClient}>
             <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
             <RootLayoutNav />
@@ -112,6 +129,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  landingShell: { maxWidth: 1120 },
   root: {
     flex: 1,
     backgroundColor: Colors.surfaceAlt,

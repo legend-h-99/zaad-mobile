@@ -5,4 +5,4 @@ Disallow: /register
 Disallow: /reports
 Disallow: /profile
 Disallow: /track
-Sitemap: https://zaad-mobile.pages.dev/sitemap.xml
+Sitemap: https://zaadk.app/sitemap.xml
